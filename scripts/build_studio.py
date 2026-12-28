@@ -48,6 +48,7 @@ def freeze(work, name, entry, *args):
 def notices(bundle):
     dest = bundle / "licenses"
     shutil.copytree(ROOT / "licenses", dest)
+    shutil.copyfile(ROOT / "LICENSE", dest / "GenSprite.txt")
     shutil.copyfile(Path(sys.base_prefix) / "LICENSE.txt", dest / "Python.txt")
     for package in (
         "Pillow",

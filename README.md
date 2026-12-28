@@ -185,5 +185,6 @@ sequences live in `presets.json`. Client transport starts in `server.py`.
 
 ## License
 
-This checkout does not specify a distribution license. Confirm licensing terms
-with the project owner before redistribution.
+GenSprite is open source under the [MIT License](LICENSE).
+Third-party components retain their respective licenses. See the
+[Qt license texts](licenses/) and the notices included with Studio.
