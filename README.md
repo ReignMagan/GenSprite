@@ -12,6 +12,8 @@ Make pixel art for 2D games, save revisions, and export sprites or animation fra
 | Use GenSprite from Codex or OpenCode | [Connect an MCP client](#connect-an-mcp-client) |
 | Build, test, or contribute | [Run from source](#run-from-source) |
 
+![Studio Library comparing the original lantern on the left with its brighter revision on the right](docs/tutorial/compare.png)
+
 ## Make your first sprite
 
 This walkthrough creates an 8 × 8 lantern from a small pixel grid. You can follow it offline without an account, an AI model, or a sample project.
@@ -24,7 +26,7 @@ This walkthrough creates an 8 × 8 lantern from a small pixel grid. You can foll
 
 ### 2. Draw the lantern
 
-Open **Create**, select the **prop** family, enter `Brass lantern` as the subject, and set both canvas dimensions to **8**. Leave the optional palette field empty. Choose **Render pixel JSON**, paste the following drawing, and confirm.
+Open **Create**, select the **prop** family, enter `Brass lantern` as the subject, and set both canvas dimensions to **8**. Leave the optional palette field empty. To match the screenshot, name the style `LanternDemo` and click **Save style and brief**. Choose **Render pixel JSON**, paste the following drawing, and confirm.
 
 ```json
 {
@@ -46,20 +48,31 @@ Open **Create**, select the **prop** family, enter `Brass lantern` as the subjec
 }
 ```
 
-Each character is one pixel. A dot leaves the pixel transparent. You should see a brown frame with a yellow flame and a pale center. Open **Library** and select the lantern. Use **4x** to inspect the edges and **1x** to judge its size in a game.
+Each character is one pixel. A dot leaves the pixel transparent. You should see a brown frame with a yellow flame and a pale center. Scroll over the canvas to zoom in, or choose **1x** to judge its size in a game.
+
+![Studio Create view with the prop family, 8 by 8 dimensions, and rendered brass lantern on a checkerboard](docs/tutorial/create.png)
 
 **Already have artwork?** Choose **Import PNG** or drop a PNG into Studio. Keep the original grid for native pixel art. For larger images, preview the size, padding, palette, and transparency before applying. Studio preserves the source.
 
 ### 3. Make a second version
 
-1. Open **Edit** and choose the pencil. Set the color to `#FFF2AD`.
-2. Paint the yellow pixel immediately left of the pale center. Try **Undo** and **Redo**.
+1. Select the lantern in **Library**, then open **Edit** and choose the pencil. Set the color to `#FFF2AD`.
+2. Turn on **Grid** and zoom in. Paint the yellow pixel immediately left of the pale center. The footer should read `x 3  y 4` when you hover there. Try **Undo** and **Redo**.
+
+   ![Edit view after painting pixel 3, 4 with the pencil. The pale center now fills a two-by-two square.](docs/tutorial/edit.png)
+
 3. Choose **Apply as revision**. In **Library**, choose **Compare with parent** to see the change beside the original.
 4. Choose **Save project**. Both versions remain available. **Restore parent as revision** creates another revision if you want to go back.
 
 ### 4. Export and check the result
 
 Open **Export**, choose **Selected revision** and **generic**, then click **Export package**. Click **Reveal folder** and look inside `sources/<asset-id>/` for `sprite.png`. Open it and check that the image is 8 × 8 with transparent corners.
+
+Compare your export with the samples below. Both previews are enlarged 16 times. Click either one to open the original 8 x 8 PNG.
+
+| Original | Brighter revision |
+| :---: | :---: |
+| [![Lantern with an L-shaped pale flame](docs/tutorial/lantern-16x.png)](docs/tutorial/lantern.png) | [![Lantern with a square pale flame](docs/tutorial/lantern-bright-16x.png)](docs/tutorial/lantern-bright.png) |
 
 Each export gets its own directory under `.gensprite/exports/`. Keep `import.json` with the artwork for layout information. Use `package.zip` to move the complete package.
 
@@ -70,7 +83,12 @@ Each export gets its own directory under `.gensprite/exports/`. Keep `import.jso
 3. Select each frame in the strip and set its duration. Try **300 ms** for the original and **120 ms** for the brighter version.
 4. Enable **Loop** and click **Play**. The flame should flicker while the frame stays still. Use **Onion skin** to compare positions.
 5. Name the clip `flicker`, choose **Save clip**, then **Save project** to retain the working strip.
+
+   ![Studio Animation view with Loop enabled and the 120 ms second frame selected beside the 300 ms first frame](docs/tutorial/animation.png)
+
 6. In **Export**, choose **Saved clip** and **godot** or **generic**. Click **Export package**. For Godot 4, keep the exported files together and inspect `sprite_frames.tres` and `loader.gd` in your project.
+
+[Open the exported 8 x 8 flicker GIF](docs/tutorial/flicker.gif) to compare the timing. Each loop takes 420 ms. Only the flame should change.
 
 Use equal-sized poses and colors from the first frame’s palette. A clip supports 1–16 frames. Durations range from 10 to 10,000 ms in steps of 10. Set the pivot relative to the top-left corner. Ground line, direction, and frame notes help document the motion.
 
