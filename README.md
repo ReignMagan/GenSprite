@@ -6,13 +6,40 @@ Make pixel art for 2D games, save revisions, and export sprites or animation fra
 
 | I want to… | Start here |
 | --- | --- |
+| Browse animated characters, terrain and props | [Sample gallery](#sample-gallery) |
 | Try the editor without installing Python | [Make your first sprite](#make-your-first-sprite) |
 | Turn two poses into a loop | [Animate the lantern](#animate-the-lantern) |
 | Build a map or compare a set of assets | [Review a world kit](#review-a-world-kit) |
 | Use GenSprite from Codex or OpenCode | [Connect an MCP client](#connect-an-mcp-client) |
 | Build, test, or contribute | [Run from source](#run-from-source) |
 
-![Studio Library comparing the original lantern on the left with its brighter revision on the right](docs/tutorial/compare.png)
+## Sample gallery
+
+**Millbrook** is a small riverside village assembled in GenSprite from original pixel grids. The courier crosses the orchard road while a goose guards the bridge. The previews below are enlarged for readability. Follow the links for native files.
+
+[![Two cottages, apple trees and a market path beside a river crossed by a timber bridge](docs/gallery/millbrook-preview.png)](docs/gallery/millbrook.png)
+
+[Village scene · 256 × 160 PNG](docs/gallery/millbrook.png) · 16 columns by 10 rows on a 16 px grid
+
+### Animated characters
+
+| Orchard courier | Riverside goose |
+| :---: | :---: |
+| ![Red-hooded courier walking with a brown satchel](docs/gallery/courier-preview.gif) | ![White goose lifting and folding its wing](docs/gallery/goose-preview.gif) |
+| 8 frames · 110 ms each | 6 frames · 1.16 s per loop |
+| [24 × 24 GIF](docs/gallery/courier.gif) · [PNG strip](docs/gallery/courier.png) | [24 × 24 GIF](docs/gallery/goose.gif) · [PNG strip](docs/gallery/goose.png) |
+
+Both strips run left to right in 24 × 24 cells. The goose holds its resting pose for 620 ms before the wing rises.
+
+### Terrain and props
+
+[![Sixteen tiles showing grass, wildflowers, paths, paving, river water, banks and village details](docs/gallery/terrain-preview.png)](docs/gallery/terrain.png)
+
+**Try a tile.** Import the [terrain sheet](docs/gallery/terrain.png) at its original size. In **Tilesets**, set the cell size to **16**, offset and spacing to **0**, and tile ID to **9**. Choose **Inspect 3 x 3 repeat** to see the water. IDs run from 0 to 15 across two rows of eight. Use tiles 11 and 12 for the upper and lower riverbanks.
+
+[![Cider barrel, wooden waypost, apple crate and brass lamp](docs/gallery/props-preview.png)](docs/gallery/props.png)
+
+[Prop sheet](docs/gallery/props.png) · Four 16 × 16 sprites with 2 px outer margins and 4 px between sprites. Look for the apple crate by the blue-roofed cottage and the pair of lamps at the bridge.
 
 ## Make your first sprite
 
@@ -63,6 +90,8 @@ Each character is one pixel. A dot leaves the pixel transparent. You should see 
 
 3. Choose **Apply as revision**. In **Library**, choose **Compare with parent** to see the change beside the original.
 4. Choose **Save project**. Both versions remain available. **Restore parent as revision** creates another revision if you want to go back.
+
+![Studio Library comparing the original lantern on the left with its brighter revision on the right](docs/tutorial/compare.png)
 
 ### 4. Export and check the result
 
