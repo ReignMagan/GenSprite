@@ -65,7 +65,17 @@ def test_stdio_and_studio_mutual_exclusion_and_crash_recovery(tmp_path):
         finally:
             child.kill()
             child.wait(timeout=15)
-    Project(tmp_path).close()
+    # A Windows venv launcher can exit before its interpreter releases the OS lock.
+    # Require a real reopen within the deadline, without touching the lock file.
+    deadline = time.monotonic() + 3
+    while True:
+        try:
+            Project(tmp_path).close()
+            break
+        except StoreBusy:
+            if sys.platform != "win32" or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
 
 
 def test_mapping_and_pins_survive_reimport(tmp_path):

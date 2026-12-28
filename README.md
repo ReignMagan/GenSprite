@@ -2,7 +2,7 @@
 
 GenSprite is an open-source pixel art and sprite generator for any game engine that imports PNGs. Create characters, terrain, props, and effects, then export individual sprites or animated sprite sheets. **GenSprite Studio** is the Windows desktop editor. **GenSprite MCP** lets coding assistants work with the same local assets through the Model Context Protocol.
 
-[Download Studio for Windows x64](https://github.com/ReignMagan/GenSprite/releases/download/v1.3.0/GenSprite-Studio-Setup.exe) · [Release notes and checksum](https://github.com/ReignMagan/GenSprite/releases/tag/v1.3.0) · [MIT license](LICENSE)
+[Download Studio for Windows x64](https://github.com/ReignMagan/GenSprite/releases/latest/download/GenSprite-Studio-Setup.exe) · [Release notes and checksum](https://github.com/ReignMagan/GenSprite/releases/latest) · [MIT license](LICENSE)
 
 | I want to… | Start here |
 | --- | --- |

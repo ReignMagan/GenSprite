@@ -47,7 +47,7 @@ Install the resulting wheel in a dedicated environment. For the current package 
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install .\dist\gensprite_mcp-1.3.0-py3-none-any.whl
+.venv\Scripts\python.exe -m pip install .\dist\gensprite_mcp-1.4.0-py3-none-any.whl
 .venv\Scripts\python.exe -m gensprite_mcp --output-dir C:\GenSpriteData
 ```
 
@@ -55,7 +55,7 @@ On Linux or macOS:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install dist/gensprite_mcp-1.3.0-py3-none-any.whl
+.venv/bin/python -m pip install dist/gensprite_mcp-1.4.0-py3-none-any.whl
 .venv/bin/python -m gensprite_mcp --output-dir /absolute/path/to/gensprite-data
 ```
 
