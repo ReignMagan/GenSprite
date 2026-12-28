@@ -1,4 +1,4 @@
-﻿name: CI
+name: CI
 
 on:
   push:
@@ -36,6 +36,28 @@ jobs:
         with:
           name: dist-${{ matrix.os }}-py${{ matrix.python-version }}
           path: dist/*
+          if-no-files-found: error
+
+  studio:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --extra studio
+      - run: uv run --locked --extra studio pytest -W error tests/test_studio.py tests/test_world.py
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_SCALE_FACTOR: '1.5'
+
+      - run: uv run --locked --extra studio --group build python scripts/build_studio.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GenSprite-Studio-windows-x64
+          path: dist/GenSprite-Studio-Setup.exe*
           if-no-files-found: error
 
   windows-installer:

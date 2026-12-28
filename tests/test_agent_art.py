@@ -105,3 +105,30 @@ def test_hidden_rgb_changes_are_not_distinct_animation_poses(tmp_path):
                 name="walk",
             )
         )
+
+
+def test_allowed_duplicates_cannot_hide_shifted_gif_transition(tmp_path):
+    import json
+
+    from PIL import Image
+
+    from gensprite_mcp.assets import AssetStore
+    from gensprite_mcp.models import FrameAnimationRequest
+
+    store = AssetStore(tmp_path)
+    ids = []
+    for x in (2, 3):
+        image = Image.new("RGBA", (8, 8))
+        image.putpixel((x, 4), (0, 255, 0, 255))
+        ids.append(store.save_image(image, "dot")["asset_id"])
+    result = store.assemble_animation(FrameAnimationRequest(
+        asset_id=ids[0], name="move", frame_asset_ids=ids,
+        durations_ms=[80, 120], allow_duplicate_frames=True,
+    ))
+    path = result["manifest_path"]
+    manifest = json.loads(path.read_bytes())
+    for frame, duration in zip(manifest["frames"], [100, 100], strict=True):
+        frame["duration_ms"] = duration
+    path.write_text(json.dumps(manifest))
+    report = store.validate_animation(result["animation_id"])
+    assert any("timing" in error for error in report["errors"])

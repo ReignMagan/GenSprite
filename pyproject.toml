@@ -15,6 +15,12 @@ dependencies = [
     "tomlkit>=0.13,<1",
 ]
 
+[project.optional-dependencies]
+studio = ["PySide6-Essentials>=6.8,<7"]
+
+[project.gui-scripts]
+gensprite-studio = "gensprite_mcp.studio:main"
+
 [project.scripts]
 gensprite-mcp = "gensprite_mcp.server:main"
 
@@ -41,5 +47,5 @@ packages = ["src/gensprite_mcp"]
 include = [
     "/src", "/README.md", "/pyproject.toml", "/uv.lock",
     "/docs/deployment.md", "/docs/compatibility.md", "/docs/performance.md",
-    "/opencode.json", "/examples/opencode-config.json", "/scripts/benchmark_processing.py",
+    "/opencode.json", "/examples", "/scripts/benchmark_processing.py",
 ]

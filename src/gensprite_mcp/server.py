@@ -12,7 +12,7 @@ from typing import Any
 from mcp import types
 from mcp.server.fastmcp import FastMCP
 
-from .art_direction import sprite_art_brief
+from .art_direction import ART_DIRECTION, sprite_art_brief
 from .assets import AssetStore
 from .catalog import register_catalog_tools
 from .exports import register_export_tools
@@ -28,18 +28,14 @@ from .models import (
     ValidationReport,
 )
 from .preparation import register_preparation_tool
-from .production import ART_DIRECTION, register_production_tools
+from .production import register_production_tools
+from .storage import StoreBusy, own_store
 from .workflows import register_workflow_tools
 
 ART_GUIDANCE = ART_DIRECTION + (
-    " Call review_asset to SEE the master and animation contact sheet before final delivery. "
-    "Inspect the returned image, revise with edit_sprite or new authored poses, and review "
-    "again when issues remain. Contact sheets do not demonstrate playback; inspect the GIF "
-    "where supported. If image inspection is unavailable, disclose it rather than inventing "
-    "a visual assessment. Technical validation does not certify aesthetic quality. "
-    "No human art-approval gate is required. Label finished assets with concise recognizable "
-    "names, call build_asset_library once at the end of the batch, and give the user its "
-    "gallery and named paths. Keep intermediate poses out of the published selection."
+    " Inspect review_asset before delivery and check GIF playback when available. "
+    "Disclose unavailable visual checks. Label finished masters and publish only the "
+    "final selection with build_asset_library. Return the gallery and named paths."
 )
 
 
@@ -148,6 +144,34 @@ def build_server(root: Path) -> FastMCP:
         )
 
     @server.tool()
+    def inspect_tile(asset_id: str, tile: int, cell: int, offset: int = 0,
+                     spacing: int = 0) -> types.CallToolResult:
+        """Inspect a zero-based row-major tile in a 3x3 repeat. Edge differences are clues."""
+        from PIL import Image
+
+        from .world import Placement, Scene, edge_differences
+
+        grid = Scene(cell=cell)
+        item = Placement(asset=asset_id, x=0, y=0, layer=0, tile=tile,
+                         offset=offset, spacing=spacing)
+        _, sheet = store.load_sprite(asset_id)
+        box = item.bounds(sheet, grid.cell)
+        image = sheet.crop(box)
+        repeat = Image.new("RGBA", (cell*3, cell*3))
+        for y in range(3):
+            for x in range(3):
+                repeat.paste(image, (cell*x, cell*y))
+        data = io.BytesIO()
+        repeat.save(data, format="PNG")
+        report = {"tile": tile, "bounds": list(box), "differences": edge_differences(image),
+                  "hint": "Compare only intended joins. Inspect a mixed patch before delivery."}
+        return types.CallToolResult(content=[
+            types.TextContent(type="text", text=json.dumps(report)),
+            types.ImageContent(type="image", mimeType="image/png",
+                               data=base64.b64encode(data.getvalue()).decode("ascii")),
+        ], structuredContent=report)
+
+    @server.tool()
     def build_asset_library(asset_ids: list[str]) -> dict[str, Any]:
         """Publish 1..200 finished sprites and their animations to a named local library.
 
@@ -189,9 +213,10 @@ def build_server(root: Path) -> FastMCP:
             + ART_GUIDANCE
             + " Use the connected agent's available art capabilities: import a suitable native "
             "PNG or author explicit pixel rows and a palette. Preserve the master ID. "
-            "Review the actual master image before making poses. Plan the motion's key poses "
-            "and duration per frame, keeping canvas, palette and identity consistent. "
-            "Use animate_game_art or assemble_animation and poll jobs. Review the animation, "
+            "Choose the asset family in sprite_art_brief. Check joined tiles in a 3x3 repeat "
+            "and a mixed patch. Assemble modular pieces and inspect props at player scale. "
+            "Compare UI states at native size. For motion preserve anchors and review the "
+            "last-to-first transition in playback. Inspect review_asset on the actual pixels, "
             "validate, then export_asset. Set concise labels and publish final master IDs with "
             "build_asset_library. Return the gallery and readable files. Never substitute a "
             "successful format check for a visual inspection or invent a quality guarantee."
@@ -202,7 +227,11 @@ def build_server(root: Path) -> FastMCP:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="GenSprite pixel-art MCP server (local stdio)")
-    parser.add_argument("--output-dir", type=Path, default=Path("assets"))
+    parser.add_argument(
+        "--output-dir", type=Path,
+        default=Path(os.environ.get("GENSPRITE_OUTPUT_DIR") or "assets"),
+        help="Asset store (default GENSPRITE_OUTPUT_DIR or ./assets)",
+    )
     args = parser.parse_args()
     original = sys.stdin, sys.stdout
     copies = (
@@ -212,7 +241,10 @@ def main() -> None:
     try:
         # The SDK closes borrowed buffers; give it owned descriptors to keep process stdio valid.
         sys.stdin, sys.stdout = copies
-        build_server(args.output_dir).run(transport="stdio")
+        with own_store(args.output_dir) as root:
+            build_server(root).run(transport="stdio")
+    except StoreBusy as exc:
+        parser.exit(2, f"{exc}\n")
     finally:
         sys.stdin, sys.stdout = original
         for stream in copies:

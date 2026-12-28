@@ -151,3 +151,19 @@ def test_store_rejects_symlinked_asset_directory(tmp_path):
         pytest.skip("Creating symlinks requires Windows Developer Mode or privilege")
     with pytest.raises(ValueError, match="directory"):
         store.inspect_sprite(result["asset_id"])
+
+
+def test_rejects_empty_palette_and_nonfinite_metadata_before_writing(tmp_path):
+    store = AssetStore(tmp_path)
+    image = Image.new("RGBA", (8, 8), "red")
+    with pytest.raises(ValueError):
+        store.save_image(image, "solid", palette=[])
+    with pytest.raises(ValueError):
+        store.save_image(image, "solid", metadata={"scale": float("nan")})
+    assert not list(tmp_path.iterdir())
+
+
+def test_store_rejects_internal_filename_traversal(tmp_path):
+    store = AssetStore(tmp_path)
+    with pytest.raises(ValueError, match="filename"):
+        store._path("generated", "a_" + "1" * 32, "../manifest.json")

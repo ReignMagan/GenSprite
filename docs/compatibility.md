@@ -1,6 +1,6 @@
 # SpriteCook-style workflow compatibility
 
-GenSprite 1.3 is an independent local, agent-authored sprite-production MCP with 67 tools. It implements the following familiar workflow names plus native drawing, preparation, review, library, validation, revision, and export tools. The release smoke requires the production tools to be registered. Tools carry their actual input schemas through MCP discovery; the table describes local behavior, not byte-for-byte compatibility with SpriteCook's hosted API.
+The current GenSprite checkout exposes 68 tools for local sprite production. It implements the following familiar workflow names plus native drawing, preparation, review, library, validation, revision, and export tools. The release smoke requires the production tools to be registered. Tools carry their actual input schemas through MCP discovery; the table describes local behavior, not byte-for-byte compatibility with SpriteCook's hosted API.
 
 | Workflow | Familiar tools | Local behavior |
 |---|---|---|
@@ -17,7 +17,7 @@ GenSprite 1.3 is an independent local, agent-authored sprite-production MCP with
 
 Additional GenSprite tools: `create_project_profile`, `get_project_profile`, `create_sprite`, `inspect_sprite`, `validate_sprite`, `generate_animation`, `validate_animation`, `assemble_animation`, `build_spritesheet`, `preview_animation`, `create_pixel_art`, `edit_sprite`, `refine_sprite`, `get_asset_history`, `rollback_asset`, `export_asset`, `detect_engine`, `integrate_asset`, and `verify_integration`.
 
-Production guidance and delivery tools: `sprite_art_brief`, `prepare_sprite`, `review_asset`, and `build_asset_library`. The brief guides the AI client's image tool toward original Soul Knight-inspired dungeon pixel art. Preparation accepts large client-generated PNGs, then creates native assets; it does not generate images or new animation poses itself.
+Production guidance and delivery tools: `sprite_art_brief`, `prepare_sprite`, `review_asset`, and `build_asset_library`. The brief accepts a family, optional style instructions, perspective, dimensions and a palette. For example, choose `terrain`, `architecture`, `background`, `icon`, `effect` or `character` by gameplay purpose. The default is `general`. The `inspect_tile` tool takes a saved sheet ID, zero-based tile, square cell size (8–64), offset and spacing. It returns a 3×3 PNG repeat and the differing opposite-edge coordinates. Matching colors alone do not prove seamlessness. Preparation accepts large client-generated PNGs, then creates native assets; it does not generate images or new animation poses itself.
 
 ## Generation contract
 

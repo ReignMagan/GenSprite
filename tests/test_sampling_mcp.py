@@ -35,6 +35,8 @@ def test_real_mcp_client_can_author_pixels_through_sampling(tmp_path):
         async with stdio_client(params) as (reader, writer):
             async with ClientSession(reader, writer, sampling_callback=artist) as client:
                 await client.initialize()
+                caps=await client.call_tool("list_generation_models",{})
+                assert caps.structuredContent["client_sampling_available"] is True
                 result = await client.call_tool(
                     "generate_character",
                     {

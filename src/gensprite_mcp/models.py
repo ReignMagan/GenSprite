@@ -5,6 +5,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator, model_validator
 
+from .presets import PRESETS
+
 Color = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 Palette = Annotated[list[Color], Field(min_length=1, max_length=32)]
 Size = Annotated[int, Field(strict=True, ge=8, le=256)]
@@ -14,7 +16,7 @@ AnimationId = Annotated[str, Field(pattern=r"^n_[0-9a-f]{32}$")]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Duration = Annotated[int, Field(strict=True, ge=10, le=10000, multiple_of=10)]
 LocalPath = Annotated[Path, WithJsonSchema({"type": "string"})]
-DEFAULT_PALETTE = ["#7F1D1D", "#EF4444", "#FCA5A5"]
+DEFAULT_PALETTE = PRESETS["heart"]["palette"]
 
 
 class Model(BaseModel):
@@ -62,9 +64,10 @@ class SpriteRequest(Canvas):
         return None if palette is None else normalize_palette(palette)
 
     @model_validator(mode="after")
-    def validate_knight_canvas(self) -> "SpriteRequest":
-        if self.template == "knight" and min(self.width, self.height) < 32:
-            raise ValueError("Knight canvas must be at least 32 pixels in each dimension")
+    def validate_template_canvas(self) -> "SpriteRequest":
+        minimum = PRESETS[self.template]["minimum"]
+        if min(self.width, self.height) < minimum:
+            raise ValueError(f"Template needs at least {minimum} pixels in each dimension")
         return self
 
 
@@ -151,7 +154,25 @@ class AnimationFrame(Model):
     source_asset_id: AssetId | None = None
 
 
+class ClipSettings(Model):
+    """Optional playback annotations. Coordinates use the native, uncropped canvas."""
+
+    pivot: Pivot | None = None
+    ground_y: int | None = Field(default=None, ge=0, le=255)
+    direction: str = Field(default="", max_length=40)
+    notes: list[Annotated[str, Field(max_length=160)]] = Field(default_factory=list, max_length=16)
+
+    def check(self, canvas: Canvas, count: int):
+        if self.notes and len(self.notes) != count:
+            raise ValueError("Provide one note per frame, including empty notes")
+        if self.ground_y is not None and self.ground_y >= canvas.height:
+            raise ValueError("Ground line falls outside the canvas")
+        if self.pivot and (self.pivot.x >= canvas.width or self.pivot.y >= canvas.height):
+            raise ValueError("Clip pivot falls outside the canvas")
+
+
 class AnimationManifest(Model):
+    settings: ClipSettings = Field(default_factory=ClipSettings)
     schema_version: Literal["1.0"] = "1.0"
     animation_id: AnimationId
     type: Literal["animation"] = "animation"
@@ -178,12 +199,16 @@ class AnimationManifest(Model):
 
     @model_validator(mode="after")
     def validate_layout(self) -> "AnimationManifest":
-        if self.motion_plan == "knight_v1":
-            count = 4 if self.motion == "idle" else 6
+        self.settings.check(self.canvas, len(self.frames))
+        if self.settings.pivot and self.pivot != self.settings.pivot:
+            raise ValueError("Clip pivot differs from its settings")
+        if self.motion_plan != "agent_frames":
+            preset = next(p for p in PRESETS.values() if p.get("plan") == self.motion_plan)
+            motion = preset["motions"].get(self.motion)
             if (
-                self.motion not in ("idle", "attack")
-                or len(self.frames) != count
-                or self.loop != (self.motion == "idle")
+                motion is None
+                or len(self.frames) != len(motion["frames"])
+                or self.loop != motion["loop"]
             ):
                 raise ValueError("Frame count and loop flag must match the motion plan")
         if self.pivot.x >= self.canvas.width or self.pivot.y >= self.canvas.height:
@@ -211,6 +236,7 @@ class AnimationResult(Model):
 
 
 class FrameAnimationRequest(Model):
+    settings: ClipSettings = Field(default_factory=ClipSettings)
     asset_id: AssetId
     frame_asset_ids: list[AssetId] = Field(min_length=1, max_length=16)
     durations_ms: list[Duration] = Field(min_length=1, max_length=16)

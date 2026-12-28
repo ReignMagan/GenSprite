@@ -1,19 +1,28 @@
-"""SpriteCook-style production flow powered by agent-authored pixels, not hosted models."""
+"""Production jobs for supplied artwork and optional MCP client sampling."""
 
 import json
 import re
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from mcp import types
 from mcp.server.fastmcp import Context, FastMCP
 from pydantic import Field
 
+from .animation import (
+    animate_template,
+    load_frames,
+    matches_template,
+    validate_frames,
+    write_animation,
+)
 from .art_direction import ART_DIRECTION
 from .assets import AssetStore
 from .drawing import PixelDrawing
 from .image_ops import import_image
 from .jobs import JobManager
-from .models import AnimationRequest, Canvas, FrameAnimationRequest, Size
+from .models import AssetId, Canvas, Color, Duration, FrameAnimationRequest, Palette, Size
+from .pixels import validate_palette
+from .presets import PRESETS
 
 Wait = Annotated[int, Field(strict=True, ge=0, le=30)]
 Count = Annotated[int, Field(strict=True, ge=1, le=16)]
@@ -104,11 +113,13 @@ class Production:
             raise ValueError("prompt must contain 1..4000 characters")
         if type(variations) is not int or not 1 <= variations <= 4:
             raise ValueError("variations must be 1..4")
-        if image and drawing:
+        if colors is not None:
+            colors = validate_palette(colors)
+        if image is not None and drawing is not None:
             raise ValueError("Supply image or drawing, not both")
         if type(wait_seconds) is not int or not 0 <= wait_seconds <= 30:
-            raise ValueError("wait_seconds must be an integer from0 through30")
-        if (image or drawing) and variations != 1:
+            raise ValueError("wait_seconds must be an integer from 0 through 30")
+        if (image is not None or drawing is not None) and variations != 1:
             raise ValueError("Supplied artwork is one variation; submit distinct artwork per job")
         reference = edit_asset_id or reference_asset_id
         if reference and self.store.validate_sprite(reference)["errors"]:
@@ -119,7 +130,7 @@ class Production:
             Catalog(self.store.root).list_collections(project_id=project_id, limit=1)
         prepared = []
         for variant in range(variations):
-            if image:
+            if image is not None:
                 break
             pixels = drawing
             if pixels is None:
@@ -149,7 +160,7 @@ class Production:
         def work() -> dict:
             assets = []
             for variant in range(variations):
-                if image:
+                if image is not None:
                     saved = import_image(
                         self.store, image, description=prompt, palette=colors,
                         asset_type=mode, parent_asset_id=edit_asset_id,
@@ -208,53 +219,51 @@ class Production:
             type(output_frames) is not int or not 1 <= output_frames <= 16
         ):
             raise ValueError("output_frames must be an integer from 1 through 16")
-        source = self.store._manifest(asset_id)
-        if self.store.validate_sprite(asset_id)["errors"]:
-            raise ValueError("Animation source validation failed")
+        source, master = self.store.load_sprite(asset_id)
         if output_format not in ("gif", "spritesheet"):
             raise ValueError("Local animation outputs are gif or spritesheet")
         if not isinstance(prompt, str) or not 1 <= len(prompt) <= 4000:
             raise ValueError("Motion prompt must contain 1..4000 characters")
-        if frame_asset_ids and frames:
+        if frames == [] or frame_asset_ids == []:
+            raise ValueError("Supply at least one frame")
+        if frame_asset_ids is not None and frames is not None:
             raise ValueError("Supply frame asset IDs or pixel frames, not both")
         motion = re.sub(r"[^a-z0-9_]+", "_", prompt.lower()).strip("_")[:32] or "motion"
         if not motion[0].isalpha():
             motion = "motion_" + motion[:25]
-        from .animation import _load_frames, _write_animation, is_native_knight, validate_frames
-
+        definition = PRESETS.get(source.template, {}).get("motions", {}).get(prompt.lower())
         native = (
-            is_native_knight(self.store, source)
+            definition is not None
             and (perspective or source.metadata.get("perspective", "platformer")) == "platformer"
-            and prompt.lower() in ("idle", "attack")
-            and not frame_asset_ids
-            and not frames
-            and output_frames is None
+            and frame_asset_ids is None and frames is None and output_frames is None
+            and matches_template(source, master)
         )
-        count = (4 if prompt.lower() == "idle" else 6) if native else (
-            len(frame_asset_ids or frames or []) or output_frames or 8
+        count = len(definition["frames"]) if native else (
+            len(frame_asset_ids or frames or []) or (8 if output_frames is None else output_frames)
         )
-        if type(count) is not int or not 1 <= count <= 16:
+        if not 1 <= count <= 16:
             raise ValueError("Animation frame count must be 1..16")
         if output_frames is not None and count != output_frames:
             raise ValueError("Supplied poses differ from output_frames")
+        default_loop = definition["loop"] if native else motion in ("idle", "walk", "run")
         timing = FrameAnimationRequest(
             asset_id=asset_id, frame_asset_ids=[asset_id] * count, name=motion,
             durations_ms=durations_ms if durations_ms is not None else [duration_ms] * count,
-            loop=loop if loop is not None else motion in ("idle", "walk", "run"),
+            loop=loop if loop is not None else default_loop,
         )
         if not native and not frame_asset_ids and not frames:
             sampled = await self._request(
                 ctx,
                 (
-                    f"Animate this exact {source.canvas.width}x{source.canvas.height} character. "
+                    f"Animate this exact {source.canvas.width}x{source.canvas.height} subject. "
                     "Perspective: "
                     f"{perspective or source.metadata.get('perspective', 'match source')}. "
                     f"Motion: {prompt}. Return exactly {count} native-grid poses as "
                     '{"frames":[{"rows":["..."],"palette":{"X":"#RRGGBB"}}]}. '
                     f"Use ONLY colors {source.palette}. Preserve identity and pivot. "
-                    "Keep feet planted unless motion requires lifting them. Plan distinct key "
+                    "Keep contacts stable unless motion requires a shift. Plan distinct key "
                     "poses with anticipation, action and recovery where appropriate. Preserve "
-                    "equipment size and anatomy; avoid whole-body sliding or random jitter. "
+                    "proportions and consistent lighting. Avoid unintended jitter. "
                     "No duplicate poses."
                 ),
                 asset_id,
@@ -264,43 +273,15 @@ class Production:
                 raise ValueError("Agent animation response has the wrong frame count")
         parsed = [PixelDrawing.model_validate(frame).image() for frame in (frames or [])]
         if frame_asset_ids:
-            parsed = _load_frames(self.store, source, frame_asset_ids)
+            parsed = load_frames(self.store, source, frame_asset_ids)
         if not native:
             validate_frames(source, parsed, timing.durations_ms, motion, timing.loop)
 
         def work() -> dict:
             if native:
-                if durations_ms is not None or loop is not None:
-                    from .knight import draw_knight
-
-                    count = 4 if prompt.lower() == "idle" else 6
-                    images = [
-                        draw_knight(
-                            source.canvas.width,
-                            source.canvas.height,
-                            source.palette,
-                            prompt.lower(),
-                            i,
-                        )
-                        for i in range(count)
-                    ]
-                    if durations_ms is not None and len(durations_ms) != count:
-                        raise ValueError("Every native pose must have one duration")
-                    result = _write_animation(
-                        self.store,
-                        source,
-                        images,
-                        durations_ms or [duration_ms] * count,
-                        prompt.lower(),
-                        loop if loop is not None else prompt.lower() == "idle",
-                        "agent_frames",
-                    )
-                else:
-                    result = self.store.generate_animation(
-                        AnimationRequest(
-                            asset_id=asset_id, motion=prompt.lower(), duration_ms=duration_ms
-                        )
-                    )
+                result = animate_template(
+                    self.store, source, motion, timing.durations_ms, timing.loop,
+                )
             else:
                 ids = list(frame_asset_ids or [])
                 for frame in ([] if frame_asset_ids else parsed):
@@ -313,7 +294,7 @@ class Production:
                         metadata={"animation_source": asset_id},
                     )
                     ids.append(saved["asset_id"])
-                result = _write_animation(
+                result = write_animation(
                     self.store, source, parsed, timing.durations_ms, motion,
                     timing.loop, "agent_frames", ids,
                 )
@@ -336,20 +317,16 @@ def register_production_tools(server: FastMCP, store: AssetStore, jobs: JobManag
 
     @server.tool()
     def create_pixel_art(
-        rows: list[str],
-        palette: dict[str, str],
+        rows: Annotated[list[str], Field(min_length=8, max_length=256)],
+        palette: Annotated[dict[str, Color], Field(min_length=1, max_length=32)],
         description: str = "Agent-authored sprite",
         asset_type: str = "character",
-        parent_asset_id: str | None = None,
+        parent_asset_id: AssetId | None = None,
     ) -> dict[str, Any]:
         """Render agent-designed symbol rows at native resolution. '.' means transparent.
 
         Palette maps single ASCII symbols to #RRGGBB. Exact width/height: 8..256; <=32 colors.
-        Plan a readable silhouette and coherent shading clusters at actual size; avoid
-        isolated placeholder pixels. Use a concise subject name in description. After creating
-        the master, call review_asset and revise its actual pixels before animating. Publish
-        finished assets with build_asset_library so the user receives named files and a gallery.
-        Artwork quality belongs to the connected agent; no human approval gate is imposed.
+        Use review_asset to inspect the result before animating.
         """
         drawing = PixelDrawing(rows=rows, palette=palette)
         return store.save_image(
@@ -368,19 +345,18 @@ def register_production_tools(server: FastMCP, store: AssetStore, jobs: JobManag
         height: Size = 32,
         drawing: dict[str, Any] | None = None,
         image: str | None = None,
-        colors: list[str] | None = None,
-        reference_asset_id: str | None = None,
-        edit_asset_id: str | None = None,
+        colors: Palette | None = None,
+        reference_asset_id: AssetId | None = None,
+        edit_asset_id: AssetId | None = None,
         project_id: str | None = None,
         mode: str = "character",
-        variations: Count = 1,
+        variations: Annotated[int, Field(strict=True, ge=1, le=4)] = 1,
         wait_seconds: Wait = 0,
     ) -> dict[str, Any]:
         """Generate agent-authored artwork then return a durable job/poll contract.
 
-        Provide drawing={rows,palette} or base64 PNG image. If omitted, negotiated MCP sampling
-        asks the connected agent for native-grid pixels. Unsupported clients get clear input
-        instructions. No private provider model, credit balance, or image API is impersonated.
+        Supply drawing={rows,palette} or a base64 PNG. Omit both for client sampling.
+        Poll check_job_status with the returned job ID.
         """
         return await production.generate(
             prompt,
@@ -400,16 +376,16 @@ def register_production_tools(server: FastMCP, store: AssetStore, jobs: JobManag
 
     @server.tool()
     async def animate_game_art(
-        asset_id: str,
+        asset_id: AssetId,
         prompt: str,
         ctx: Context,
-        frame_asset_ids: list[str] | None = None,
+        frame_asset_ids: list[AssetId] | None = None,
         frames: list[dict[str, Any]] | None = None,
         output_frames: Count | None = None,
-        duration_ms: Annotated[int, Field(strict=True, ge=10, le=10000, multiple_of=10)] = 120,
-        durations_ms: list[int] | None = None,
+        duration_ms: Duration = 120,
+        durations_ms: list[Duration] | None = None,
         loop: bool | None = None,
-        output_format: str = "gif",
+        output_format: Literal["gif", "spritesheet"] = "gif",
         wait_seconds: Wait = 0,
     ) -> dict[str, Any]:
         """Animate one immutable source using agent frame IDs/pixels or negotiated sampling.
@@ -447,7 +423,7 @@ def register_production_tools(server: FastMCP, store: AssetStore, jobs: JobManag
         return jobs.active()
 
     @server.tool()
-    def list_generation_models() -> dict[str, Any]:
+    def list_generation_models(ctx: Context) -> dict[str, Any]:
         """Report the actual authoring mechanism; no hosted image models are bundled."""
         return {
             "models": [
@@ -458,6 +434,9 @@ def register_production_tools(server: FastMCP, store: AssetStore, jobs: JobManag
                 }
             ],
             "private_provider_models": [],
+            "client_sampling_available": bool(ctx.session.client_params.capabilities.sampling),
+            "local_inputs": ["drawing", "image"],
+            "direct_image_provider": False,
         }
 
     @server.tool()

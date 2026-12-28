@@ -11,10 +11,12 @@ from PIL import Image
 from pydantic import Field
 
 from .assets import AssetStore
-from .image_ops import import_image
+from .image_ops import import_png
 from .jobs import JobManager
 from .models import Canvas, Size
 from .production import Count, Production, Wait
+from .storage import replace_record
+from .validation import MAX_PNG_BYTES
 
 
 class Workflows:
@@ -28,10 +30,7 @@ class Workflows:
             raise ValueError("Workflow record exceeds 64 KiB")
         path = self.store._path(kind, identifier, "record.json")
         path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.store._path(kind, identifier, f"{uuid4().hex}.tmp")
-        with temporary.open("x", encoding="utf-8") as output:
-            output.write(raw)
-        temporary.replace(path)
+        replace_record(path, raw.encode("utf-8"))
 
     def _read(self, kind: str, identifier: str) -> dict:
         path = self.store._path(kind, identifier, "record.json")
@@ -58,13 +57,18 @@ class Workflows:
         if not 1 <= len(names) + len(custom) <= 8:
             raise ValueError("Character runs require 1..8 motions")
         specs = [{"id": name, "prompt": name} for name in names] + custom
+        if any(
+            not isinstance(spec, dict) or not isinstance(spec.get("label", ""), str)
+            for spec in specs
+        ):
+            raise ValueError("Each motion must be an object with a string ID or label")
         identifiers = [
             spec.get("id") or spec.get("label", "").lower().replace(" ", "_") for spec in specs
         ]
-        if len(set(identifiers)) != len(identifiers) or any(
+        if any(
             not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name)
             for name in identifiers
-        ):
+        ) or len(set(identifiers)) != len(identifiers):
             raise ValueError("Motion IDs must be distinct lowercase names")
         run_id = f"r_{uuid4().hex}"
         record = {
@@ -131,7 +135,7 @@ class Workflows:
             not isinstance(file_name, str)
             or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}\.png", file_name)
             or type(size_bytes) is not int
-            or not 1 <= size_bytes <= 4 * 1024 * 1024
+            or not 1 <= size_bytes <= MAX_PNG_BYTES
         ):
             raise ValueError("Uploads require a simple PNG filename and 1..4 MiB declared size")
         upload_id = f"t_{uuid4().hex}"
@@ -161,16 +165,16 @@ class Workflows:
             return result
         if time.time() > record["expires_at"]:
             raise ValueError("Upload expired; create a new upload slot")
-        if type(record["size_bytes"]) is not int or not 1 <= record["size_bytes"] <= 4194304:
-            raise ValueError("Upload record size must be1..4 MiB")
+        if type(record["size_bytes"]) is not int or not 1 <= record["size_bytes"] <= MAX_PNG_BYTES:
+            raise ValueError("Upload record size must be 1 byte to 4 MiB")
         path = self.store._path("uploads", upload_id, "payload.png")
         if not path.is_file() or path.stat().st_size != record["size_bytes"]:
             raise ValueError("Upload payload is missing or size differs from the declared PNG")
-        import base64
-
-        result = import_image(
-            self.store, base64.b64encode(path.read_bytes()).decode(), display_name
-        )
+        with path.open("rb") as payload:
+            raw = payload.read(record["size_bytes"] + 1)
+        if len(raw) != record["size_bytes"]:
+            raise ValueError("Upload size changed during import")
+        result = import_png(self.store, raw, display_name)
         record.update(status="completed", output=result)
         self._write("uploads", upload_id, record)
         return result
@@ -401,7 +405,7 @@ def register_workflow_tools(
     @server.tool()
     def create_asset_upload(
         file_name: str,
-        size_bytes: Annotated[int, Field(strict=True, ge=1, le=4194304)],
+        size_bytes: Annotated[int, Field(strict=True, ge=1, le=MAX_PNG_BYTES)],
     ) -> dict[str, Any]:
         """Create an expiring local file:// slot for PNG bytes; no HTTP PUT endpoint."""
         return workflows.create_upload(file_name, size_bytes)

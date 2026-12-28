@@ -1,14 +1,14 @@
 # Processing measurements
 
-The refactor preserves exact nearest-RGB palette matching and source-integrity checks.
+The processing pipeline preserves exact nearest-RGB palette matching and source-integrity checks.
 Palette matching uses direct squared RGB distances without per-candidate generators;
 native asset validation counts distinct RGBA colors in Pillow and decodes/hashes one
 bounded byte buffer. Component slicing sorts its seeds once instead of rescanning all
 remaining pixels for each component. Generation saves supplied PNGs once and renders
 pixel drawings once. AI image preparation runs outside the MCP event loop.
 
-Measured on this Windows checkout using Python 3.12 and Pillow 12.1, comparing commit
-`b6fddcd` with the refactor in the same process, best of three runs per operation:
+Historical measurements from the 1.3.0 release on Windows with Python 3.12 and Pillow 12.1 compared commit
+`b6fddcd` with that release in the same process, best of three runs per operation. These numbers predate the current square lookup table.
 
 | Operation | Before | After | Speedup |
 | --- | ---: | ---: | ---: |

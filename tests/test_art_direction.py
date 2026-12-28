@@ -27,3 +27,14 @@ def test_brief_rejects_invalid_art_contract(kwargs):
 
     with pytest.raises(ValueError):
         sprite_art_brief(**kwargs)
+
+
+def test_brief_honors_style_without_imposing_a_genre():
+    from gensprite_mcp.art_direction import sprite_art_brief
+
+    style = "Two-tone, rim light from below, no outlines"
+    prompt = sprite_art_brief("a compass", style=style)["image_prompt"]
+    assert style in prompt
+    assert "dungeon" not in prompt
+    with pytest.raises(ValueError, match="style"):
+        sprite_art_brief("a compass", style="  ")

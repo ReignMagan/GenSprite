@@ -6,8 +6,8 @@ from PIL import Image, ImageColor
 from pydantic import ValidationError
 
 from gensprite_mcp.assets import AssetStore
-from gensprite_mcp.knight import KNIGHT_PALETTE, draw_knight
 from gensprite_mcp.models import AnimationRequest, SpriteRequest
+from gensprite_mcp.presets import PRESETS, render_template
 
 
 def test_knight_master_is_native_rgba_and_automatically_ready(tmp_path):
@@ -22,16 +22,24 @@ def test_knight_master_is_native_rgba_and_automatically_ready(tmp_path):
     assert result["status"] == "ready_for_export"
 
 
-@pytest.mark.parametrize("motion,count,duration,loop", [
-    ("idle", 4, 120, True), ("attack", 6, 80, False),
-])
+@pytest.mark.parametrize(
+    "motion,count,duration,loop",
+    [
+        ("idle", 4, 120, True),
+        ("attack", 6, 80, False),
+    ],
+)
 def test_animation_package_contract(tmp_path, motion, count, duration, loop):
     store = AssetStore(tmp_path)
     master = store.create_sprite(SpriteRequest(template="knight"))
     before = master["png_path"].read_bytes()
-    result = store.generate_animation(AnimationRequest(
-        asset_id=master["asset_id"], motion=motion, duration_ms=duration,
-    ))
+    result = store.generate_animation(
+        AnimationRequest(
+            asset_id=master["asset_id"],
+            motion=motion,
+            duration_ms=duration,
+        )
+    )
     manifest = json.loads(result["manifest_path"].read_text())
     assert manifest["source_asset_id"] == master["asset_id"]
     assert manifest["motion"] == motion
@@ -66,10 +74,16 @@ def test_animation_package_contract(tmp_path, motion, count, duration, loop):
     assert AssetStore(tmp_path).validate_animation(result["animation_id"])["errors"] == []
 
 
-@pytest.mark.parametrize("data", [
-    {"motion": "walk"}, {"duration_ms": 0}, {"duration_ms": 125},
-    {"duration_ms": True}, {"asset_id": "../secret"},
-])
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"motion": "walk"},
+        {"duration_ms": 0},
+        {"duration_ms": 125},
+        {"duration_ms": True},
+        {"asset_id": "../secret"},
+    ],
+)
 def test_invalid_animation_requests(data):
     values = {"asset_id": "a_" + "0" * 32, "motion": "idle", **data}
     with pytest.raises(ValidationError):
@@ -118,23 +132,28 @@ def test_animation_validation_checks_master_and_manifest_paths(tmp_path):
 
 
 def test_source_is_deterministic_transparent_native_pixel_art():
-    image = draw_knight(32, 32, KNIGHT_PALETTE)
+    image = render_template("knight", 32, 32, PRESETS["knight"]["palette"])
     assert image.mode == "RGBA"
     assert image.size == (32, 32)
-    assert image.tobytes() == draw_knight(32, 32, KNIGHT_PALETTE).tobytes()
-    assert 1 <= len(KNIGHT_PALETTE) <= 16
-    assert all(re.fullmatch(r"#[0-9A-F]{6}", color) for color in KNIGHT_PALETTE)
+    assert (
+        image.tobytes() == render_template("knight", 32, 32, PRESETS["knight"]["palette"]).tobytes()
+    )
+    assert 1 <= len(PRESETS["knight"]["palette"]) <= 16
+    assert all(re.fullmatch(r"#[0-9A-F]{6}", color) for color in PRESETS["knight"]["palette"])
     assert set(image.getchannel("A").get_flattened_data()) == {0, 255}
     assert image.getbbox()[3] == 30
     colors = {pixel[:3] for pixel in image.get_flattened_data() if pixel[3]}
-    assert colors <= {ImageColor.getrgb(color) for color in KNIGHT_PALETTE}
+    assert colors <= {ImageColor.getrgb(color) for color in PRESETS["knight"]["palette"]}
     assert len(colors) >= 10  # The default knight retains armor, heraldry, and plume shading.
 
 
 @pytest.mark.parametrize("motion,count", [("idle", 4), ("attack", 6)])
 @pytest.mark.parametrize("width,height", [(32, 32), (47, 65), (256, 256)])
 def test_animation_has_unique_bounded_poses_with_planted_feet(motion, count, width, height):
-    frames = [draw_knight(width, height, KNIGHT_PALETTE, motion, i) for i in range(count)]
+    frames = [
+        render_template("knight", width, height, PRESETS["knight"]["palette"], motion, i)
+        for i in range(count)
+    ]
     assert len({image.tobytes() for image in frames}) == count
     feet = frames[0].crop((0, height * 27 // 32, width, height))
     for image in frames:
@@ -143,17 +162,42 @@ def test_animation_has_unique_bounded_poses_with_planted_feet(motion, count, wid
         assert 1 <= top < bottom <= height - 1
         assert image.crop((0, height * 27 // 32, width, height)).tobytes() == feet.tobytes()
         assert set(image.getchannel("A").get_flattened_data()) == {0, 255}
-    assert frames[0].tobytes() == draw_knight(
-        width, height, KNIGHT_PALETTE, motion, count
-    ).tobytes()
+    assert (
+        frames[0].tobytes()
+        == render_template(
+            "knight", width, height, PRESETS["knight"]["palette"], motion, count
+        ).tobytes()
+    )
 
 
-@pytest.mark.parametrize("palette", [["#00FF00"], ["#111111", "#EEEEEE"],
-                                     [f"#{i:06X}" for i in range(32)]])
+@pytest.mark.parametrize(
+    "palette", [["#00FF00"], ["#111111", "#EEEEEE"], [f"#{i:06X}" for i in range(32)]]
+)
 def test_custom_palettes_are_locked_even_when_short(palette):
     allowed = {ImageColor.getrgb(color) for color in palette}
     for motion, count in [("idle", 4), ("attack", 6)]:
         for frame in range(count):
-            image = draw_knight(32, 32, palette, motion, frame)
+            image = render_template("knight", 32, 32, palette, motion, frame)
             assert image.getbbox() is not None
             assert {p[:3] for p in image.get_flattened_data() if p[3]} <= allowed
+
+
+def test_failed_animation_write_cleans_only_new_package(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    store = AssetStore(tmp_path)
+    master = store.create_sprite(SpriteRequest(template="knight"))
+    request = AnimationRequest(asset_id=master["asset_id"], motion="idle")
+    previous = store.generate_animation(request)
+    original = Path.open
+
+    def fail_preview(path, mode="r", *args, **kwargs):
+        if path.name == "preview.gif" and mode == "xb":
+            raise OSError("preview failure")
+        return original(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", fail_preview)
+    with pytest.raises(OSError, match="preview failure"):
+        store.generate_animation(request)
+    assert list((tmp_path / "animations").iterdir()) == [previous["manifest_path"].parent]
+    assert store.validate_animation(previous["animation_id"])["errors"] == []

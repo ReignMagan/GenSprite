@@ -17,6 +17,7 @@ from .image_ops import auto_slice_asset, edit_sprite
 from .jobs import JobManager
 from .models import AssetId, Canvas, Digest, Size
 from .production import Production, Wait
+from .storage import replace_record
 
 KitId = Annotated[str, Field(pattern=r"^u_[0-9a-f]{32}$")]
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
@@ -121,10 +122,7 @@ class UIKits:
     def _save(self, kit: _Kit) -> None:
         raw = self._encoded(kit.model_dump())
         path = self._path(kit.ui_kit_id, "kit.json")
-        temporary = self._path(kit.ui_kit_id, f"{uuid4().hex}.tmp")
-        with temporary.open("xb") as output:
-            output.write(raw)
-        temporary.replace(path)
+        replace_record(path, raw)
 
     def _asset(self, asset_id: str):
         asset_id = TypeAdapter(AssetId).validate_python(asset_id, strict=True)

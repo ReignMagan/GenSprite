@@ -65,3 +65,32 @@ def test_cancelled_worker_error_does_not_replace_terminal_cancellation(tmp_path)
         assert result["error"] is None
 
     asyncio.run(exercise())
+
+
+def test_mismatched_job_record_cannot_overwrite_another_job(tmp_path):
+    import json
+
+    jobs = JobManager(tmp_path)
+    job_id = "j_" + "1" * 32
+    other = "j_" + "2" * 32
+    jobs._path(job_id).write_text(json.dumps({"job_id": other, "status": "running"}))
+    with pytest.raises(ValueError, match="job ID"):
+        jobs.get(job_id)
+    assert not jobs._path(other).exists()
+
+
+def test_record_replace_failure_leaves_no_temporary_files(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    jobs = JobManager(tmp_path)
+    job_id = "j_" + "1" * 32
+    jobs._save({"job_id": job_id, "status": "cancelled"})
+
+    def fail_replace(self, target):
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    with pytest.raises(OSError, match="disk unavailable"):
+        jobs._save({"job_id": job_id, "status": "running"})
+    assert jobs.get(job_id)["status"] == "cancelled"
+    assert not list(jobs.root.glob("*.tmp"))

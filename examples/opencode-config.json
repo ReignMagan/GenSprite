@@ -4,9 +4,9 @@
     "gensprite": {
       "type": "local",
       "command": [
-        "C:\\GenSprite\\.venv\\Scripts\\python.exe",
-        "-m", "gensprite_mcp", "--output-dir",
-        "C:\\Games\\KnightGame\\.gensprite"
+        "gensprite-mcp",
+        "--output-dir",
+        ".gensprite"
       ],
       "enabled": true,
       "timeout": 60000

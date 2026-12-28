@@ -284,3 +284,19 @@ def test_registered_image_tools_return_real_pixel_results(tmp_path):
     function = server._tool_manager.get_tool("edit_sprite").fn
     edited = function(result["asset_id"], [{"op": "flip", "axis": "vertical"}])
     assert read_image(edited).getpixel((2, 12)) == (255, 0, 0, 255)
+
+
+def test_palette_matching_preserves_hidden_rgb_and_resolves_ties_in_order():
+    from gensprite_mcp.pixels import apply_palette
+
+    image = Image.new("RGBA", (256, 1))
+    pixels = [(x, 255 - x, x, 255) for x in range(256)]
+    pixels[0] = (254, 1, 3, 0)
+    pixels[1] = (1, 0, 0, 255)
+    image.putdata(pixels)
+    palette = [(2, 0, 0), (0, 0, 0), (255, 255, 255), (0, 255, 0)]
+    mapped = apply_palette(image, ["#%02X%02X%02X" % color for color in palette])
+    assert mapped.getpixel((0, 0)) == pixels[0]
+    for x, pixel in enumerate(pixels[1:], 1):
+        expected = min(palette, key=lambda c: sum((c[i] - pixel[i]) ** 2 for i in range(3)))
+        assert mapped.getpixel((x, 0)) == (*expected, 255)

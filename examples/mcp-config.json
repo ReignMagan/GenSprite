@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "gensprite": {
-      "command": "C:\\GenSprite\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "gensprite_mcp", "--output-dir", "C:\\GenSprite\\assets"]
+      "command": "gensprite-mcp",
+      "args": [
+        "--output-dir",
+        ".gensprite"
+      ]
     }
   }
 }

@@ -177,7 +177,7 @@ def review_asset(store: AssetStore, asset_id: str) -> tuple[dict, bytes]:
         "art_review_status": "agent_responsibility",
         "review_checklist": [
             "Check native-size silhouette readability and intentional pixel clusters.",
-            "Check consistent lighting, palette ramps, anatomy, and equipment identity.",
+            "Check scale and lighting. For terrain inspect joined edges in a mixed patch.",
             "Revise observed problems, then review the revised asset before delivery.",
         ],
     }
@@ -190,6 +190,8 @@ def review_asset(store: AssetStore, asset_id: str) -> tuple[dict, bytes]:
         metrics = _metrics(image)
         report.update(
             kind="sprite",
+            pivot=manifest.pivot.model_dump(),
+            asset_type=manifest.type,
             canvas=manifest.canvas.model_dump(),
             palette=manifest.palette,
             validation=validation,
@@ -224,16 +226,18 @@ def review_asset(store: AssetStore, asset_id: str) -> tuple[dict, bytes]:
         if previous and any(delta.values()):
             observations.append(
                 f"Frame {index + 1}: visible bounds changed by {delta} from the previous pose. "
-                "Check planted feet and unwanted jitter; movement may be intentional."
+                "Inspect stationary anchors for unwanted drift; movement may be intentional."
             )
         previous = metrics
         images.append(image)
     report["review_checklist"].append(
-        "Check anticipation, action/contact, recovery, intentional holds, foot contact, "
+        "Check stationary anchors, intentional holds, neighboring edges for tiles, "
         "and loop continuity in playback; changing bounds alone does not prove jitter."
     )
     report.update(
         kind="animation",
+        settings=manifest.settings.model_dump(),
+        pivot=manifest.pivot.model_dump(),
         canvas=manifest.canvas.model_dump(),
         palette=manifest.palette,
         validation=validation,

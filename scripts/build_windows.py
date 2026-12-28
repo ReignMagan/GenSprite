@@ -81,6 +81,7 @@ def main() -> None:
         "scripts/packaged_server.py",
         [
             "--console",
+            "--collect-data", "gensprite_mcp",
             "--hide-console",
             "hide-early",
             "--copy-metadata",

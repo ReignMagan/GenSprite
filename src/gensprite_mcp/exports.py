@@ -112,6 +112,15 @@ class ExportStore:
         assets: dict[str, dict[str, Any]] = {}
         payloads: dict[str, bytes] = {}
 
+        total_bytes = 0
+
+        def include(name: str, data: bytes) -> None:
+            nonlocal total_bytes
+            total_bytes += len(data)
+            if total_bytes > MAX_PACKAGE_BYTES:
+                raise ValueError("Export exceeds the 64 MiB package limit")
+            payloads[name] = data
+
         def add(asset_id: str) -> None:
             _id(asset_id, "an")
             if asset_id in assets:
@@ -133,7 +142,7 @@ class ExportStore:
                 add(manifest["source_asset_id"])
             prefix = f"sources/{asset_id}"
             native_manifest = _json(manifest)
-            payloads[f"{prefix}/manifest.json"] = native_manifest
+            include(f"{prefix}/manifest.json", native_manifest)
             files = ({frame["file"]: frame["source_sha256"] for frame in manifest["frames"]}
                      if animation else {"sprite.png": manifest["source_sha256"]})
             if animation:
@@ -144,7 +153,7 @@ class ExportStore:
                 data = _read(_inside(self.store.root, f"{kind}/{asset_id}/{name}"))
                 if _digest(data) != expected:
                     raise ValueError(f"Source digest changed during export: {asset_id}/{name}")
-                payloads[f"{prefix}/{name}"] = data
+                include(f"{prefix}/{name}", data)
             canvas = manifest["canvas"]
             frames = ([{**frame, "file": f"{prefix}/{frame['file']}"}
                        for frame in manifest["frames"]] if animation else [{
@@ -161,10 +170,9 @@ class ExportStore:
                 "source_manifest_sha256": _digest(native_manifest),
                 "image": f"{prefix}/{manifest['spritesheet'] if animation else 'sprite.png'}",
                 "frames": frames, "motion": manifest.get("motion", "still"),
+                "settings": manifest.get("settings", {}),
                 "loop": manifest.get("loop", False), "metadata": manifest.get("metadata", {}),
             }
-            if sum(map(len, payloads.values())) > MAX_PACKAGE_BYTES:
-                raise ValueError("Export exceeds the 64 MiB package limit")
 
         for asset_id in asset_ids:
             add(asset_id)
@@ -436,6 +444,13 @@ def _godot_character(assets: list[dict[str, Any]]) -> dict[str, bytes]:
         f'\toffset = Vector2(-{pivot["x"]}, -{pivot["y"]})\n'
         f'\tplay(&{json.dumps(animations[0]["godot_animation_name"])})\n'
     )
+    if any(a["pivot"] != pivot for a in animations):
+        loader += "\tanimation_changed.connect(_update_pivot)\n\n"
+        loader += "func _update_pivot() -> void:\n\tmatch animation:\n"
+        for entry in animations:
+            name = json.dumps(entry["godot_animation_name"])
+            x, y = entry["pivot"]["x"], entry["pivot"]["y"]
+            loader += f"\t\t&{name}: offset = Vector2(-{x}, -{y})\n"
     return {"sprite_frames.tres": "\n".join(lines).encode(), "loader.gd": loader.encode()}
 
 

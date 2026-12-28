@@ -17,14 +17,13 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_TOOLS = {
-    "sprite_art_brief",
-    "prepare_sprite",
-    "review_asset",
-    "build_asset_library",
     "animate_game_art",
+    "assemble_animation",
     "assign_assets_to_collection",
     "assign_assets_to_project",
     "auto_slice_asset",
+    "build_asset_library",
+    "build_spritesheet",
     "cancel_job",
     "cancel_ui_kit",
     "check_character_animation_run",
@@ -33,7 +32,10 @@ REQUIRED_TOOLS = {
     "create_collection",
     "create_pixel_art",
     "create_project",
+    "create_project_profile",
+    "create_sprite",
     "create_ui_kit",
+    "detect_engine",
     "edit_sprite",
     "export_asset",
     "export_godot_character_package",
@@ -41,17 +43,23 @@ REQUIRED_TOOLS = {
     "extract_ui_kit_components",
     "finalize_asset_upload",
     "finalize_ui_kit",
+    "generate_animation",
     "generate_character",
     "generate_character_animations",
     "generate_game_art",
     "generate_tileset",
     "generate_ui_kit_component_sheets",
     "generate_ui_kit_concepts",
+    "get_asset_history",
     "get_asset_metadata",
     "get_credit_balance",
     "get_preset_settings",
+    "get_project_profile",
     "get_ui_kit",
     "import_asset",
+    "inspect_tile",
+    "inspect_sprite",
+    "integrate_asset",
     "list_active_jobs",
     "list_animation_outputs",
     "list_character_workflows",
@@ -62,14 +70,21 @@ REQUIRED_TOOLS = {
     "list_recent_assets",
     "list_tileset_options",
     "list_ui_kits",
+    "prepare_sprite",
+    "preview_animation",
+    "refine_sprite",
     "remove_background",
     "report_integration_error",
+    "review_asset",
+    "rollback_asset",
     "save_private_preset",
     "select_ui_kit_concept",
     "set_asset_alpha_cutoff",
+    "sprite_art_brief",
     "update_asset_label",
     "validate_animation",
     "validate_sprite",
+    "verify_integration",
 }
 
 
@@ -86,7 +101,10 @@ async def smoke(command: list[str] | None = None) -> None:
             async with ClientSession(reader, writer) as client:
                 initialized = await client.initialize()
                 assert initialized.serverInfo.name == "GenSprite"
-                tools = {tool.name for tool in (await client.list_tools()).tools}
+                discovered = (await client.list_tools()).tools
+                tools = {tool.name for tool in discovered}
+                assert len(tools) == len(discovered)
+                assert all(tool.description and tool.inputSchema for tool in discovered)
                 assert REQUIRED_TOOLS <= tools, f"Missing tools: {sorted(REQUIRED_TOOLS - tools)}"
 
                 async def call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -95,18 +113,39 @@ async def smoke(command: list[str] | None = None) -> None:
                     assert isinstance(result.structuredContent, dict), f"{name} returned no object"
                     return result.structuredContent
 
-                brief = await call("sprite_art_brief", {"description": "Release-check ranger"})
+                brief = await call("sprite_art_brief", {"description": "Two green pixels"})
                 assert brief["canvas"] == {"width": 32, "height": 32}
                 raw = io.BytesIO()
                 Image.new("RGBA", (512, 512), "#00FF00").save(raw, format="PNG")
                 prepared = await call("prepare_sprite", {
                     "image": base64.b64encode(raw.getvalue()).decode(),
                     "width": 8, "height": 8, "padding": 0, "palette": ["#00FF00"],
+                    "asset_type": "terrain",
                 })
                 assert Path(prepared["png_path"]).is_file()
+                inspected = await call("inspect_sprite", {"asset_id": prepared["asset_id"]})
+                assert inspected["manifest"]["type"] == "terrain"
                 validated = await call("validate_sprite", {"asset_id": prepared["asset_id"]})
                 assert validated["technical_status"] == "passed"
 
+                caps=await call("list_generation_models",{})
+                assert caps["client_sampling_available"] is False
+                terrain = await call("sprite_art_brief", {
+                    "description": "quiet ground", "family": "terrain",
+                })
+                assert "3x3" in terrain["image_prompt"]
+                tile = await call("inspect_tile", {
+                    "asset_id": prepared["asset_id"], "tile": 0, "cell": 8,
+                })
+                assert tile["differences"] == {"left_right_y": [], "top_bottom_x": []}
+                invalid = await client.call_tool("inspect_tile", {
+                    "asset_id": prepared["asset_id"], "tile": 1, "cell": 8,
+                })
+                assert invalid.isError
+                workflow = await client.get_prompt(
+                    "sprite_production_workflow", {"description": "shoreline"}
+                )
+                assert "mixed patch" in workflow.messages[0].content.text
                 frames = []
                 for row in ("..XX....", "...XX..."):
                     frame = await call(
@@ -171,7 +210,16 @@ async def smoke(command: list[str] | None = None) -> None:
                         if item["asset_id"] == animation["animation_id"]
                     )
                     assert [frame["duration_ms"] for frame in record["frames"]] == [80, 120]
-                    assert len([name for name in package.namelist() if name.endswith(".png")]) >= 3
+                    with Image.open(io.BytesIO(package.read(record["image"]))) as sheet:
+                        assert sheet.size == (16, 8) and sheet.mode == "RGBA"
+                        for i, frame in enumerate(record["frames"]):
+                            with Image.open(io.BytesIO(package.read(frame["file"]))) as pose:
+                                assert pose.size == (8, 8)
+                                assert pose.getbbox() == (2 + i, 4, 4 + i, 5)
+                                assert pose.getpixel((2 + i, 4)) == (0, 255, 0, 255)
+                                assert pose.getpixel((0, 0))[3] == 0
+                                tile = sheet.crop((8 * i, 0, 8 * i + 8, 8))
+                                assert tile.tobytes() == pose.tobytes()
                 for identifier in (frames[0], animation["animation_id"]):
                     reviewed = await client.call_tool("review_asset", {"asset_id": identifier})
                     assert not reviewed.isError, reviewed.content

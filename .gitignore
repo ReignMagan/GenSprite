@@ -6,7 +6,21 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 dist/
-assets/
+/assets/
 .gensprite/
 
 .superpowers/
+/build/
+.env
+.env.*
+!.env.example
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+*.log
+*.swp
+*.tmp
+*~
+.DS_Store
+Thumbs.db

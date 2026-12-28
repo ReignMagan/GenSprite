@@ -115,3 +115,4 @@ def test_original_write_failure_never_commits_a_ready_asset(tmp_path, monkeypatc
         else:
             import_image(store, image)
     assert not list(tmp_path.rglob("manifest.json"))
+    assert not list(tmp_path.rglob("*.png"))

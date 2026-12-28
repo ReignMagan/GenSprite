@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any, Callable
 from uuid import uuid4
 
+from .storage import replace_record
+
 
 class JobManager:
     def __init__(self, root: Path):
@@ -28,9 +30,10 @@ class JobManager:
 
     def _save(self, data: dict) -> None:
         path = self._path(data["job_id"])
-        temporary = path.with_suffix(f".{uuid4().hex}.tmp")
-        temporary.write_text(json.dumps(data, default=str), encoding="utf-8")
-        temporary.replace(path)
+        raw = json.dumps(data, default=str, allow_nan=False).encode("utf-8")
+        if len(raw) > 1024 * 1024:
+            raise ValueError("Job record exceeds the 1 MiB limit")
+        replace_record(path, raw)
 
     def get(self, job_id: str) -> dict[str, Any]:
         path = self._path(job_id)
@@ -39,6 +42,13 @@ class JobManager:
         if path.stat().st_size > 1024 * 1024:
             raise ValueError("Job record exceeds the 1 MiB limit")
         data = json.loads(path.read_text(encoding="utf-8"))
+        if (
+            not isinstance(data, dict)
+            or data.get("job_id") != job_id
+            or data.get("status") not in ("queued", "running", "completed", "failed", "cancelled")
+            or (data["status"] == "completed" and not isinstance(data.get("output"), dict))
+        ):
+            raise ValueError("Invalid job record or mismatched job ID")
         if data["status"] in ("queued", "running") and job_id not in self.tasks:
             data.update(status="failed", error="Processing was interrupted; submit a new job")
             self._save(data)
@@ -112,3 +122,65 @@ class JobManager:
         return {
             "jobs": [self.get(key) for key, task in list(self.tasks.items()) if not task.done()]
         }
+
+    def recent(self) -> list[dict]:
+        """Recover the newest durable jobs while holding the project lock."""
+        from heapq import nlargest
+
+        records = []
+        paths = nlargest(32, self.root.glob("j_*.json"), key=lambda p: p.lstat().st_mtime_ns)
+        for path in paths:
+            try:
+                records.append(self.get(path.stem))
+            except (OSError, ValueError):
+                records.append(dict(kind="Unreadable record", status="failed", error=path.name))
+        return records
+
+    def local(self, kind, work, cancel):
+        """Journal a serialized Studio operation. Never replay a write after a crash."""
+        from concurrent.futures import CancelledError
+
+        key = f"j_{uuid4().hex}"
+        data = dict(
+            job_id=key,
+            operation_id=key,
+            kind=kind,
+            status="queued",
+            progress=0,
+            created_at=datetime.now(timezone.utc).isoformat(),
+            output=None,
+            error=None,
+        )
+        self._save(data)
+        try:
+            if cancel.is_set():
+                raise CancelledError()
+            data.update(status="running", progress=10)
+            self._save(data)
+            result = work()
+        except CancelledError:
+            data.update(status="cancelled")
+            self._save(data)
+            raise
+        except Exception as exc:
+            data.update(status="failed", error=str(exc)[:500])
+            self._save(data)
+            raise
+        output = {}
+        if isinstance(result, dict):
+            output = {
+                k: str(result[k])
+                for k in ("asset_id", "animation_id", "directory", "gallery_path")
+                if k in result
+            }
+        elif isinstance(result, (Path, str)):
+            output["result"] = str(result)
+        data.update(status="completed", progress=100, output=output)
+        try:
+            self._save(data)
+        except OSError as exc:
+            raise OSError(
+                f"{kind} finished but status could not be saved. "
+                f"Check {output or 'the project'} before retrying."
+            ) from exc
+        return result
