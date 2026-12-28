@@ -1,6 +1,6 @@
 # GenSprite
 
-Make pixel art for 2D games, save revisions, and export sprites or animation frames. **GenSprite Studio** is the Windows desktop editor. **GenSprite MCP** lets coding assistants work with the same local assets through the Model Context Protocol.
+GenSprite is an open-source pixel art and sprite generator for any game engine that imports PNGs. Create characters, terrain, props, and effects, then export individual sprites or animated sprite sheets. **GenSprite Studio** is the Windows desktop editor. **GenSprite MCP** lets coding assistants work with the same local assets through the Model Context Protocol.
 
 [Download Studio for Windows x64](https://github.com/ReignMagan/GenSprite/releases/download/v1.3.0/GenSprite-Studio-Setup.exe) · [Release notes and checksum](https://github.com/ReignMagan/GenSprite/releases/tag/v1.3.0) · [MIT license](LICENSE)
 
@@ -9,6 +9,7 @@ Make pixel art for 2D games, save revisions, and export sprites or animation fra
 | Browse animated characters, terrain and props | [Sample gallery](#sample-gallery) |
 | Try the editor without installing Python | [Make your first sprite](#make-your-first-sprite) |
 | Turn two poses into a loop | [Animate the lantern](#animate-the-lantern) |
+| Import the artwork into a game | [Use the sprites in your engine](#use-the-sprites-in-your-engine) |
 | Build a map or compare a set of assets | [Review a world kit](#review-a-world-kit) |
 | Use GenSprite from Codex or OpenCode | [Connect an MCP client](#connect-an-mcp-client) |
 | Build, test, or contribute | [Run from source](#run-from-source) |
@@ -115,11 +116,26 @@ Each export gets its own directory under `.gensprite/exports/`. Keep `import.jso
 
    ![Studio Animation view with Loop enabled and the 120 ms second frame selected beside the 300 ms first frame](docs/tutorial/animation.png)
 
-6. In **Export**, choose **Saved clip** and **godot** or **generic**. Click **Export package**. For Godot 4, keep the exported files together and inspect `sprite_frames.tres` and `loader.gd` in your project.
+6. In **Export**, choose **Saved clip** and **generic**, then click **Export package**. Use **Reveal folder** to find the sprite sheet, numbered PNGs, and `import.json`.
 
 [Open the exported 8 x 8 flicker GIF](docs/tutorial/flicker.gif) to compare the timing. Each loop takes 420 ms. Only the flame should change.
 
 Use equal-sized poses and colors from the first frame’s palette. A clip supports 1–16 frames. Durations range from 10 to 10,000 ms in steps of 10. Set the pivot relative to the top-left corner. Ground line, direction, and frame notes help document the motion.
+
+## Use the sprites in your engine
+
+For a still sprite, import the PNG as a texture and choose nearest-neighbor filtering to keep the pixels sharp. For the lantern animation, use these settings in your engine's animation editor.
+
+| Setting | Lantern example |
+| --- | --- |
+| Frame size | 8 × 8 pixels |
+| Layout | Two frames, left to right, no spacing |
+| Timing | 300 ms for the original, 120 ms for the brighter revision |
+| Playback | Loop every 420 ms |
+
+If your editor accepts individual images, import the numbered PNGs in order. If you write your own loader, find the entry in `import.json` whose `asset_id` matches `primary_asset_id`. Its `image` points to the sheet. Each frame provides a `rect`, a `file`, and a `duration_ms`. Frame rectangles and pivots use the top-left corner as the origin.
+
+The generic export works without an engine plugin. See [export options](docs/compatibility.md) for optional loaders and integration details.
 
 ## Review a world kit
 
@@ -209,7 +225,7 @@ Keep `--extra studio` when syncing this environment. A plain sync can remove opt
 
 1. Fork the repository, clone your fork, and create a branch with `git switch -c my-change`.
 2. Shared operations live in [src/gensprite_mcp](src/gensprite_mcp/). Add a regression test in [tests](tests/) using a temporary project.
-3. Run the checks below. Set `GENSPRITE_GODOT` to a Godot 4 console executable to include the engine test.
+3. Run the checks below. See the [deployment guide](docs/deployment.md) for optional runtime checks.
 4. Open a pull request with reproduction steps, the expected behavior, and your test results. Keep generated artwork, installers, and project stores out of the commit.
 
 ```sh

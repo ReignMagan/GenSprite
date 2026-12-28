@@ -227,7 +227,10 @@ class ExportStore:
             "source manifests preserve native palette, pivot, frame order and timing. "
             "Coordinates and pivots use the top-left canvas origin. Frame rectangles refer "
             "to the sheet; individual frame PNGs are full canvases. Use nearest filtering.\n\n"
-            + ("Godot 4 text resources are supplied. SpriteFrames uses speed=1 and relative "
+            + ("Import the PNGs directly or use the frame rectangles and timings in import.json. "
+               "The generic package requires no engine-specific loader.\n\n"
+               if target == "generic" else
+               "Godot 4 text resources are supplied. SpriteFrames uses speed=1 and relative "
                "frame durations in seconds. loader.gd applies the pixel pivot as a negative "
                "offset. TileSet packages contain atlas tiles only, without collision/terrain "
                "rules. Keep the package together so relative texture paths resolve.\n\n"

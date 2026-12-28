@@ -1,5 +1,6 @@
 """Exercise the real optional desktop widgets without opening a user project."""
 
+import json
 import os
 import time
 
@@ -166,9 +167,29 @@ def test_desktop_round_trip(monkeypatch, tmp_path):
         assert window.facing.text() == "east" and window.ground.value() == 13
         window.nav.setCurrentRow(6)
         window.delivery.setCurrentIndex(1)
-        window.target.setCurrentText("godot")
-        click("Export package")
-        assert list(window.destination.rglob("*.tres"))
+        from gensprite_mcp.exports import TARGETS
+
+        assert [window.target.itemText(i) for i in range(window.target.count())] == list(TARGETS)
+        for target in TARGETS:
+            window.target.setCurrentText(target)
+            click("Export package")
+            package_dir = window.destination
+            contract = json.loads((package_dir / "import.json").read_bytes())
+            assert contract["target"] == target
+            assert contract["primary_asset_id"] == window.clip
+            clip = contract["assets"][-1]
+            assert [f["duration_ms"] for f in clip["frames"]] == [120, 140]
+            assert clip["pivot"]["x"] == 4
+            with Image.open(package_dir / clip["frames"][0]["file"]) as frame:
+                assert frame.tobytes() == changed
+            if target == "generic":
+                assert "any compatible engine" in window.plan.text()
+                assert "Godot" not in window.plan.text()
+            elif target == "godot":
+                assert list(package_dir.rglob("*.tres"))
+            else:
+                assert list(package_dir.glob("*loader.*"))
+                assert target in window.plan.text()
         window.delivery.setCurrentIndex(0)
         window.target.setCurrentText("generic")
         click("Save project")

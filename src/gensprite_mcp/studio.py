@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from .art_direction import GUIDES, sprite_art_brief
 from .canvas import Canvas, qimage
+from .exports import TARGETS
 from .image_ops import rollback_asset
 from .models import Canvas as CanvasSize
 from .models import ClipSettings, FrameAnimationRequest, Pivot
@@ -510,7 +511,7 @@ class Studio(QMainWindow):
             button("Export patch", self.patch),
             label("Use Tilesets for grid and tile ID. Unpinned instances follow same-size edits."),
         )
-        self.target = combo(["generic", "godot"])
+        self.target = combo(TARGETS)
         self.delivery = combo(["Selected revision", "Saved clip"])
         self.plan = label("")
         self.delivery.currentIndexChanged.connect(self.update_plan)
@@ -1784,11 +1785,21 @@ class Studio(QMainWindow):
 
     def update_plan(self):
         if self.project:
+            target = self.target.currentText()
+            if target == "generic":
+                detail = "Use the PNGs in any compatible engine. Frame data is in import.json."
+            elif target == "godot":
+                detail = "Includes SpriteFrames and a loader."
+            else:
+                detail = f"Includes a {target} loader example. Adapt it to your project."
+            destination = str(self.project.store.root / "exports")
+            self.plan.setToolTip(destination)
+            wrapped = destination.replace("\\", "\\\u200b").replace("/", "/\u200b")
             self.plan.setText(
                 f"{self.output_id() or 'Select a saved asset'}\n"
-                f"{self.project.store.root / 'exports'}\nNew package directory\n"
+                f"{wrapped}\nNew package directory\n"
                 "PNG sources, import.json, export.json and package.zip. "
-                "Godot includes resources. Verify in your engine. Draft edits are excluded."
+                f"{detail} Draft edits are excluded."
             )
 
     def export(self):
