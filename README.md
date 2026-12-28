@@ -179,7 +179,7 @@ Keep `--extra studio` when syncing this environment. A plain sync can remove opt
 ### Contribute a change
 
 1. Fork the repository, clone your fork, and create a branch with `git switch -c my-change`.
-2. Read [AGENTS.md](AGENTS.md). Shared operations live in [src/gensprite_mcp](src/gensprite_mcp/). Add a regression test in [tests](tests/) using a temporary project.
+2. Shared operations live in [src/gensprite_mcp](src/gensprite_mcp/). Add a regression test in [tests](tests/) using a temporary project.
 3. Run the checks below. Set `GENSPRITE_GODOT` to a Godot 4 console executable to include the engine test.
 4. Open a pull request with reproduction steps, the expected behavior, and your test results. Keep generated artwork, installers, and project stores out of the commit.
 
